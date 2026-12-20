@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Северный человек 2.0 — 3D Penalty Prototype</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#101114;color:#f5f5f5;font-family:Arial,sans-serif;overflow:hidden}
+header{height:64px;padding:12px 16px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #333;background:#141519}
+.brand{font-weight:900;letter-spacing:1px}.brand span{color:#ef4c52}.sub{font-size:10px;color:#aaa;letter-spacing:2px;margin-top:3px}
+#stage{position:relative;width:100vw;height:calc(100dvh - 64px - 166px);min-height:320px;background:#17191d}
+canvas{display:block;width:100%;height:100%;touch-action:none}
+.hud{z-index:2;position:absolute;left:12px;right:12px;top:12px;display:flex;justify-content:space-between;pointer-events:none}
+.pill{background:#101216d9;border:1px solid #41444c;border-radius:12px;padding:9px 12px;font-weight:800}
+#message{z-index:2;position:absolute;bottom:12px;left:50%;transform:translateX(-50%);white-space:nowrap;background:#101216dc;border:1px solid #41444c;border-radius:12px;padding:9px 13px;font-size:13px}
+.panel{height:166px;background:#15161a;border-top:1px solid #34363c;padding:12px 14px;display:flex;flex-direction:column;gap:10px}
+.row{display:flex;gap:9px;align-items:center}.row>*{flex:1}
+button{border:1px solid #555963;border-radius:12px;background:#24262d;color:#fff;padding:13px 8px;font-weight:800;font-size:13px}
+button.primary{background:#d83e45;border-color:#f36b70}
+button:active{transform:scale(.98)}
+.small{font-size:11px;color:#aaa;display:flex;justify-content:space-between}
+input{width:100%;accent-color:#e34b50}
+@media(min-width:700px){#stage{height:calc(100dvh - 64px - 145px)}.panel{height:145px;max-width:760px;margin:auto;width:100%}}
+</style>
+</head>
+<body>
+<header><div><div class="brand">СЕВЕРНЫЙ ЧЕЛОВЕК <span>2.0</span></div><div class="sub">3D-STYLE FUTSAL · OFFLINE PROTOTYPE</div></div><div class="pill">3D / V3</div></header>
+<div id="stage"><canvas id="scene"></canvas><div class="hud"><div class="pill">СЧЁТ <span id="score">0 : 0</span></div><div class="pill" id="shot">УДАР 1</div></div><div id="message">Выбери направление и нажми «УДАР»</div></div>
+<div class="panel">
+ <div class="row"><button data-dir="-1">↖ ЛЕВЫЙ</button><button data-dir="0">↑ ЦЕНТР</button><button data-dir="1">↗ ПРАВЫЙ</button></div>
+ <div><div class="small"><span>СИЛА УДАРА</span><b id="powerLabel">70%</b></div><input id="power" type="range" min="35" max="100" value="70"></div>
+ <div class="row"><button class="primary" id="kick">⚽ УДАР</button><button id="reset">СБРОСИТЬ</button></div>
+</div>
+<script>
+(()=>{
+const stage=document.getElementById("stage"),msg=document.getElementById("message");
+const canvas=document.getElementById("scene"),ctx=canvas.getContext("2d");
+if(!ctx){msg.textContent="Не удалось запустить графику на этом устройстве.";return;}
+
+let W=0,H=0,dpr=1,direction=0,busy=false,score=0,shot=1,keeperX=0,ballFlight=null,celebrate=0;
+const power=document.getElementById('power');
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+function resize(){dpr=Math.min(devicePixelRatio||1,2);W=stage.clientWidth;H=stage.clientHeight;canvas.width=Math.floor(W*dpr);canvas.height=Math.floor(H*dpr);canvas.style.width=W+'px';canvas.style.height=H+'px';ctx.setTransform(dpr,0,0,dpr,0,0);draw();}
+function poly(points,fill,stroke){ctx.beginPath();points.forEach((p,i)=>i?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1]));ctx.closePath();ctx.fillStyle=fill;ctx.fill();if(stroke){ctx.strokeStyle=stroke;ctx.lineWidth=2;ctx.stroke();}}
+function ellipse(x,y,rx,ry,fill){ctx.beginPath();ctx.ellipse(x,y,rx,ry,0,0,Math.PI*2);ctx.fillStyle=fill;ctx.fill();}
+function person(x,y,s,color,keeper=false,lean=0){
+ ctx.save();ctx.translate(x,y);ctx.scale(s,s);
+ // soft ground shadow
+ ellipse(0,0,31,9,'rgba(0,0,0,.32)');
+ // legs with dimensional shading
+ ctx.lineCap='round';ctx.lineWidth=13;ctx.strokeStyle='#20242b';
+ ctx.beginPath();ctx.moveTo(-10,-13);ctx.lineTo(-14,-49);ctx.stroke();
+ ctx.beginPath();ctx.moveTo(10,-13);ctx.lineTo(15,-49);ctx.stroke();
+ ctx.lineWidth=9;ctx.strokeStyle='#d5d9df';
+ ctx.beginPath();ctx.moveTo(-14,-49);ctx.lineTo(-24,-52);ctx.stroke();
+ ctx.beginPath();ctx.moveTo(15,-49);ctx.lineTo(25,-52);ctx.stroke();
+ // torso
+ ctx.save();ctx.translate(0,-75);ctx.rotate(lean);
+ const grad=ctx.createLinearGradient(-24,0,25,0);grad.addColorStop(0,'#151820');grad.addColorStop(.45,color);grad.addColorStop(1,'#11151b');
+ ctx.fillStyle=grad;ctx.beginPath();ctx.moveTo(-20,-24);ctx.quadraticCurveTo(-27,-5,-22,19);ctx.lineTo(22,19);ctx.quadraticCurveTo(27,-5,20,-24);ctx.quadraticCurveTo(0,-34,-20,-24);ctx.fill();
+ ctx.fillStyle='rgba(255,255,255,.18)';ctx.fillRect(-3,-25,5,40);
+ // arms
+ ctx.lineWidth=10;ctx.strokeStyle='#d99a70';ctx.beginPath();ctx.moveTo(-20,-17);ctx.lineTo(-32,8);ctx.stroke();ctx.beginPath();ctx.moveTo(20,-17);ctx.lineTo(32,8);ctx.stroke();
+ if(keeper){ctx.fillStyle='#f0c94a';ellipse(-32,9,8,7,ctx.fillStyle);ellipse(32,9,8,7,ctx.fillStyle);}
+ ctx.restore();
+ // neck and head
+ ctx.fillStyle='#c98560';ctx.fillRect(-6,-111,12,12);
+ const hg=ctx.createRadialGradient(-6,-127,2,0,-125,19);hg.addColorStop(0,'#f1bd92');hg.addColorStop(1,'#986044');ellipse(0,-128,16,19,hg);
+ ellipse(0,-140,17,9,'#29252a');
+ ctx.restore();
+}
+function draw(){
+ if(!W||!H)return;ctx.clearRect(0,0,W,H);
+ const horizon=H*.25,scale=Math.min(W/390,H/560),cx=W/2;
+ // hall background and roof
+ const bg=ctx.createLinearGradient(0,0,0,H);bg.addColorStop(0,'#202a37');bg.addColorStop(.5,'#303a45');bg.addColorStop(1,'#111820');ctx.fillStyle=bg;ctx.fillRect(0,0,W,H);
+ // rear wall / stands
+ poly([[0,horizon],[W,horizon],[W,H*.55],[0,H*.55]],'#28323d');
+ for(let i=0;i<9;i++){const x=W*(i+.5)/9;ellipse(x,H*.39,Math.max(4,W*.012),Math.max(3,H*.009),i%2?'#d34b50':'#3979b8');}
+ // wooden court in perspective
+ poly([[W*.05,H*.49],[W*.95,H*.49],[W*1.35,H],[W*-.35,H]],'#a76c3d');
+ const woodgrad=ctx.createLinearGradient(0,H*.5,0,H);woodgrad.addColorStop(0,'rgba(255,211,148,.1)');woodgrad.addColorStop(1,'rgba(45,22,12,.25)');poly([[W*.05,H*.49],[W*.95,H*.49],[W*1.35,H],[W*-.35,H]],woodgrad);
+ // floorboard lines
+ ctx.strokeStyle='rgba(61,31,17,.35)';ctx.lineWidth=1;for(let i=-5;i<=5;i++){ctx.beginPath();ctx.moveTo(cx+i*W*.09,H*.5);ctx.lineTo(cx+i*W*.25,H);ctx.stroke();}
+ ctx.strokeStyle='rgba(255,238,205,.7)';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(W*.1,H*.57);ctx.lineTo(W*.9,H*.57);ctx.stroke();
+ // goal frame
+ const gx=cx, gy=H*.34, gw=W*.55, gh=H*.22;
+ ctx.strokeStyle='#f3f1e9';ctx.lineWidth=Math.max(4,scale*5);ctx.strokeRect(gx-gw/2,gy,gw,gh);
+ ctx.strokeStyle='rgba(230,239,247,.35)';ctx.lineWidth=1;for(let i=1;i<9;i++){ctx.beginPath();ctx.moveTo(gx-gw/2+gw*i/9,gy);ctx.lineTo(gx-gw/2+gw*i/9,gy+gh);ctx.stroke();}for(let i=1;i<5;i++){ctx.beginPath();ctx.moveTo(gx-gw/2,gy+gh*i/5);ctx.lineTo(gx+gw/2,gy+gh*i/5);ctx.stroke();}
+ // keeper
+ person(gx+keeperX*W*.18,gy+gh+H*.09,Math.max(.7,scale*.9),'#2875c7',true,keeperX*.12);
+ // shooter
+ person(cx,H*.87,Math.max(.85,scale*1.2),'#d83e45',false,ballFlight?-.12:0);
+ // ball
+ let bx=cx,by=H*.83,br=Math.max(7,scale*11);
+ if(ballFlight){const q=ballFlight.q;bx=cx+ballFlight.dx*q;by=H*.83-(H*.48*q)-Math.sin(q*Math.PI)*H*.17;br=Math.max(4,scale*11*(1-q*.5));}
+ ellipse(bx+2,by+br*.7,br*1.25,br*.45,'rgba(0,0,0,.28)');
+ const ballg=ctx.createRadialGradient(bx-br*.35,by-br*.4,1,bx,by,br*1.5);ballg.addColorStop(0,'#fff');ballg.addColorStop(1,'#aeb7c2');ellipse(bx,by,br,br,ballg);
+ ctx.fillStyle='#222936';for(let i=0;i<5;i++){const a=i*Math.PI*2/5;ellipse(bx+Math.cos(a)*br*.48,by+Math.sin(a)*br*.48,br*.19,br*.19,ctx.fillStyle);}
+ // overhead light cones
+ ctx.fillStyle='rgba(255,244,215,.05)';poly([[W*.2,0],[W*.34,0],[W*.58,H*.58],[W*.42,H*.58]],ctx.fillStyle);poly([[W*.72,0],[W*.82,0],[W*.7,H*.58],[W*.56,H*.58]],ctx.fillStyle);
+}
+function shoot(){if(busy)return;busy=true;msg.textContent='УДАР!';const p=Number(power.value)/100;const dx=direction*W*.3;const target=direction*(Math.random()<.58?1:-1);keeperX=target;const start=performance.now(),duration=850;function frame(t){const q=clamp((t-start)/duration,0,1);ballFlight={q,dx};draw();if(q<1)requestAnimationFrame(frame);else{const saved=Math.abs(target-direction)<.8&&Math.random()<.7;const scored=!saved&&Math.abs(direction)<1.1&&p<.94;if(scored){score++;msg.textContent='ГОЛ! Отличный удар!';}else msg.textContent=saved?'ВРАТАРЬ СПАСАЕТ!':'МИМО ВОРОТ!';document.getElementById('score').textContent=score+' : 0';shot++;document.getElementById('shot').textContent='УДАР '+shot;setTimeout(()=>{ballFlight=null;keeperX=0;busy=false;draw();},800);}}requestAnimationFrame(frame);}
+document.querySelectorAll('[data-dir]').forEach(b=>b.onclick=()=>{direction=Number(b.dataset.dir);document.querySelectorAll('[data-dir]').forEach(x=>x.classList.toggle('primary',x===b));});
+power.oninput=()=>document.getElementById('powerLabel').textContent=power.value+'%';
+document.getElementById('kick').onclick=shoot;
+document.getElementById('reset').onclick=()=>{if(busy)return;score=0;shot=1;keeperX=0;ballFlight=null;document.getElementById('score').textContent='0 : 0';document.getElementById('shot').textContent='УДАР 1';msg.textContent='Выбери направление и нажми «УДАР»';draw();};
+window.addEventListener('resize',resize);resize();draw();
+})();
+</script>
+</body></html>
