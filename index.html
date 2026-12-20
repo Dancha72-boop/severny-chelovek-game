@@ -130,7 +130,7 @@ function resize(){dpr=Math.min(devicePixelRatio||1,2);W=stage.clientWidth;H=stag
 function poly(points,fill,stroke){ctx.beginPath();points.forEach((p,i)=>i?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1]));ctx.closePath();ctx.fillStyle=fill;ctx.fill();if(stroke){ctx.strokeStyle=stroke;ctx.lineWidth=2;ctx.stroke();}}
 function ellipse(x,y,rx,ry,fill){ctx.beginPath();ctx.ellipse(x,y,rx,ry,0,0,Math.PI*2);ctx.fillStyle=fill;ctx.fill();}
 function person(x,y,s,color,keeper=false,lean=0){
- ctx.save();ctx.translate(x,y);ctx.scale(s,s);
+ ctx.save();ctx.translate(x,y);ctx.scale(s,s);if(keeper){ctx.rotate(lean*.72);ctx.scale(1+Math.min(.18,Math.abs(lean)*.22),1-Math.min(.12,Math.abs(lean)*.12));}
  // soft ground shadow
  ellipse(0,0,31,9,'rgba(0,0,0,.32)');
  // legs with dimensional shading
@@ -189,11 +189,20 @@ function draw(){
  // goal frame
  const gx=cx, gy=H*.34, gw=W*.55, gh=H*.22;
  ctx.strokeStyle='#f3f1e9';ctx.lineWidth=Math.max(4,scale*5);ctx.strokeRect(gx-gw/2,gy,gw,gh);
- ctx.strokeStyle='rgba(230,239,247,.35)';ctx.lineWidth=1;for(let i=1;i<9;i++){ctx.beginPath();ctx.moveTo(gx-gw/2+gw*i/9,gy);ctx.lineTo(gx-gw/2+gw*i/9,gy+gh);ctx.stroke();}for(let i=1;i<5;i++){ctx.beginPath();ctx.moveTo(gx-gw/2,gy+gh*i/5);ctx.lineTo(gx+gw/2,gy+gh*i/5);ctx.stroke();}
+ // Net mesh: on impact it flexes backward, then springs back into place.
+ const pulse=Math.max(0,netPulse),netDepth=pulse*W*.045;
+ ctx.strokeStyle='rgba(230,239,247,'+(0.30+pulse*.22)+')';ctx.lineWidth=1;
+ for(let i=0;i<=10;i++){
+  const u=i/10,x=gx-gw/2+gw*u,bulge=Math.sin(u*Math.PI)*netDepth;
+  ctx.beginPath();ctx.moveTo(x,gy);ctx.quadraticCurveTo(x+((u-.5)*netDepth*.22),gy+gh*.48+bulge,x,gy+gh);ctx.stroke();
+ }
+ for(let i=0;i<=6;i++){
+  const v=i/6,y=gy+gh*v;
+  ctx.beginPath();ctx.moveTo(gx-gw/2,y);ctx.quadraticCurveTo(gx, y+Math.sin(v*Math.PI)*netDepth,gx+gw/2,y);ctx.stroke();
+ }
  // keeper
- person(gx+keeperX*W*.18,gy+gh+H*.09+keeperY*H*.025,Math.max(.7,scale*.9),'#2875c7',true,keeperX*.12);
- // shooter
- person(cx,H*.87,Math.max(.85,scale*1.2),'#111318',false,ballFlight?-.12:0);
+ person(gx+keeperX*W*.23,gy+gh+H*.085+keeperY*H*.055,Math.max(.7,scale*.9)*(1+Math.min(.10,Math.abs(keeperX)*.06)), '#2875c7',true,keeperX*.48+keeperY*.18);
+ // Один исполнитель пенальти: отдельный анимируемый игрок ниже.
  // kicker: short run-up, backswing, contact and follow-through
  const kickPhase = ballFlight ? ballFlight.phase : 0;
  const runIn = ballFlight ? ballFlight.runIn : 0;
@@ -245,9 +254,11 @@ function draw(){
   const q=ballFlight.q,ease=q*q*(3-2*q);
   const endX=cx+ballFlight.tx*gw*.39;
   const endY=gy+gh*(ballFlight.ty<0?.22:.78);
-  bx=cx+(endX-cx)*ease;
-  by=H*.83+(endY-H*.83)*ease-Math.sin(q*Math.PI)*H*.19;
-  br=Math.max(3.2,scale*11*(1-q*.68));
+  const curve=ballFlight.curve||0;
+  bx=cx+(endX-cx)*ease+Math.sin(q*Math.PI)*curve*W;
+  // Ball rises toward the selected corner, then travels behind the goal plane.
+  by=H*.83+(endY-H*.83)*ease-Math.sin(q*Math.PI)*H*.17;
+  br=Math.max(2.8,scale*11*(1-q*.78));
  }
  ellipse(bx+2,by+br*.7,br*1.25,br*.45,'rgba(0,0,0,.28)');
  const ballg=ctx.createRadialGradient(bx-br*.35,by-br*.4,1,bx,by,br*1.5);ballg.addColorStop(0,'#fff');ballg.addColorStop(1,'#aeb7c2');ellipse(bx,by,br,br,ballg);
@@ -274,7 +285,7 @@ function shoot(){
   const q=clamp((t-start)/duration,0,1);const phase=clamp((q-.20)/.38,0,1);
   ballFlight={q,tx,ty,phase,runIn:clamp(q/.28,0,1),curve:shotType==='curve'?Math.sin(q*Math.PI)*.07:0};
   if(q<.28)msg.textContent='РАЗБЕГ…';else if(q<.52)msg.textContent='УДАР ПО МЯЧУ!';else msg.textContent=shotType==='curve'?'МЯЧ МЕНЯЕТ ТРАЕКТОРИЮ…':'МЯЧ ЛЕТИТ В ВЫБРАННЫЙ УГОЛ…';
-  const dive=clamp((q-.18)/.72,0,1);keeperX=keeperTargetX*dive;keeperY=keeperTargetY*dive;draw();
+  const rawDive=clamp((q-.14)/.62,0,1),dive=rawDive*rawDive*(3-2*rawDive);keeperX=keeperTargetX*dive;keeperY=keeperTargetY*dive;draw();
   if(q<1){requestAnimationFrame(frame);return;}
   const saveChance=keeperReads?Math.max(.12,.58-p*.22-typeBonus):.06;
   const saved=keeperReads&&Math.random()<saveChance;const wide=Math.random()>(.99-p*.035);
@@ -299,7 +310,7 @@ function keeperTurn(){
  const diveX=targetX,diveY=targetY;msg.textContent='СОПЕРНИК БЬЁТ… ВРАТАРЬ ПРЫГАЕТ!';
  const start=performance.now(),duration=850;
  function saveFrame(t){
-  const q=clamp((t-start)/duration,0,1);keeperX=diveX*q;keeperY=diveY*q;
+  const q=clamp((t-start)/duration,0,1),dive=q*q*(3-2*q);keeperX=diveX*dive;keeperY=diveY*dive;
   ballFlight={q,tx:shotX,ty:shotY,phase:q,runIn:1,curve:0};draw();
   if(q<1){requestAnimationFrame(saveFrame);return;}
   const guessed=shotX===diveX&&shotY===diveY;const saved=guessed||Math.random()<.12;const goal=!saved;
