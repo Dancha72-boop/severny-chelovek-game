@@ -2,7 +2,7 @@
 <html lang="ru">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<title>Северный человек 2.0 — 3D Arcade · V15</title>
+<title>Северный человек 2.0 — 3D Arcade · V16</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#101114;color:#f5f5f5;font-family:Arial,sans-serif;overflow:hidden}
 header{height:64px;padding:12px 16px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #333;background:#141519}
@@ -59,7 +59,7 @@ body{overflow:auto}
 </style>
 </head>
 <body>
-<header><div><div class="brand">СЕВЕРНЫЙ ЧЕЛОВЕК <span>2.0</span></div><div class="sub">3D FUTSAL · ARCADE CUP · V15</div></div><div class="pill">🏟️ АРЕНА · 3D / V15</div></header>
+<header><div><div class="brand">СЕВЕРНЫЙ ЧЕЛОВЕК <span>2.0</span></div><div class="sub">3D FUTSAL · ARCADE CUP · V16</div></div><div class="pill">🏟️ АРЕНА · 3D / V16</div></header>
 <div id="stage"><canvas id="scene"></canvas><div class="hud"><div class="pill">СЧЁТ <span id="score">0 : 0</span></div><div class="pill" id="shot">УДАР 1</div></div><div id="message">Выбери направление и нажми «УДАР»</div></div>
 <div class="panel">
  <div class="zone-title">ВЫБЕРИ УГОЛ ВОРОТ</div>
@@ -345,6 +345,7 @@ const bracketEl=document.getElementById('bracket');
 const leagueStatus=document.getElementById('leagueStatus');
 let cup=null;
 let selectedTeam='Северный человек 2.0';
+let rosterNames=[];
 document.getElementById('leagueTeams').innerHTML=LEAGUE_TEAMS.map(t=>'<li>'+t+'</li>').join('');
 const teamSelect=document.getElementById('teamSelect');
 teamSelect.innerHTML=LEAGUE_TEAMS.map(t=>'<option value="'+t+'">'+t+'</option>').join('');
@@ -393,7 +394,6 @@ function renderCup(){
 }
 
 let cupMatch=null;
-let rosterNames=[];
 let chosenPenaltyPlayers=[];
 function renderPenaltyPicker(){
  const host=document.getElementById('penaltyPlayers'); if(!host)return;
